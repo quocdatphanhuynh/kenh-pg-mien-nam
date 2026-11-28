@@ -26,16 +26,40 @@ jobs:
           python-version: '3.12'
       - name: Cai yt-dlp
         run: pip install -U yt-dlp && yt-dlp --version
-      - name: Dung thu muc 7 khu vuc tu mien-nam.json
+      - name: Dung thu muc khu vuc tu mien-nam.json + link moi Trainer cap nhat tren app
         run: |
-          node -e '
-          const fs=require("fs"); const M=JSON.parse(fs.readFileSync("mien-nam.json","utf8"));
+          node --input-type=module -e '
+          import fs from "fs";
+          const M=JSON.parse(fs.readFileSync("mien-nam.json","utf8"));
+          // Link kenh moi Trainer luu tren app Firebase (bang kenh, doc cong khai: chi ten kenh + khu vuc)
+          const FS="https://firestore.googleapis.com/v1/projects/xay-kenh-pgs-miennam/databases/(default)/documents/kenh?pageSize=300";
+          const doi=[];
+          try{
+            let tok="";
+            do{
+              const r=await fetch(FS+(tok?"&pageToken="+encodeURIComponent(tok):""));
+              if(!r.ok) throw new Error("HTTP "+r.status);
+              const j=await r.json();
+              for(const d of j.documents||[]){ const f=d.fields||{}; const g=k=>(f[k]&&f[k].stringValue)||""; const h=g("h").toLowerCase(); if(/^[a-z0-9._]{2,30}$/.test(h)) doi.push({cu:decodeURIComponent(d.name.split("/").pop()).toLowerCase(),kv:g("kv"),h,nhom:g("nhom")}); }
+              tok=j.nextPageToken||"";
+            }while(tok);
+            console.log("Link moi tu app:",doi.length);
+          }catch(e){ console.log("::warning::Khong doc duoc link moi tu app: "+e.message); }
           const list=[];
           for(const a of M.khuVuc){
             fs.mkdirSync(a.slug+"/data",{recursive:true});
             const cfg={khuVuc:a.khuVuc,hashtag:a.hashtag,soVideoMoiKenh:M.soVideoMoiKenh,toiDaMoiLuot:M.toiDaMoiLuot,soLuongSongSong:M.soLuongSongSong,giuSoNgay:M.giuSoNgay,nguongCao:M.nguongCao,nguongThap:M.nguongThap,linkHuongDan:"https://mrdt1988.github.io/dashboard-phu-kien/video-pg.html?v=4"};
             fs.writeFileSync(a.slug+"/cau-hinh.json",JSON.stringify(cfg,null,2));
-            fs.writeFileSync(a.slug+"/tai-khoan.csv","tiktok,nhom\n"+a.kenh.join("\n")+"\n");
+            let kenh=a.kenh.slice(); let n=0;
+            for(const x of doi.filter(x=>x.kv===a.khuVuc)){
+              const cu=kenh.find(l=>l.split(",")[0].toLowerCase()===x.cu);
+              const nhom=x.nhom||(cu?cu.split(",")[1]:"")||"Chua co nhom";
+              kenh=kenh.filter(l=>{const h=l.split(",")[0].toLowerCase(); return h!==x.cu&&h!==x.h;});
+              kenh.push(x.h+","+nhom); n++;
+            }
+            if(n) console.log(a.khuVuc+": "+n+" kenh doi link moi");
+            a.kenh=kenh;
+            fs.writeFileSync(a.slug+"/tai-khoan.csv","tiktok,nhom\n"+kenh.join("\n")+"\n");
             if(fs.existsSync("index.html")) fs.copyFileSync("index.html",a.slug+"/index.html");
             list.push(a);
           }
