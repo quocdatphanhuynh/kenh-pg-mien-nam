@@ -1,0 +1,58 @@
+name: Quet TikTok PG Mien Nam
+
+on:
+  schedule:
+    - cron: '0 23 * * *'   # 23:00 UTC = 6h sang gio Viet Nam
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quet-tiktok
+  cancel-in-progress: false
+
+jobs:
+  quet:
+    runs-on: ${{ vars.MAY_CHAY || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cai yt-dlp
+        run: pip install -U yt-dlp && yt-dlp --version
+      - name: Dung thu muc 7 khu vuc tu mien-nam.json
+        run: |
+          node -e '
+          const fs=require("fs"); const M=JSON.parse(fs.readFileSync("mien-nam.json","utf8"));
+          const list=[];
+          for(const a of M.khuVuc){
+            fs.mkdirSync(a.slug+"/data",{recursive:true});
+            const cfg={khuVuc:a.khuVuc,hashtag:a.hashtag,soVideoMoiKenh:M.soVideoMoiKenh,toiDaMoiLuot:M.toiDaMoiLuot,soLuongSongSong:M.soLuongSongSong,giuSoNgay:M.giuSoNgay,nguongCao:M.nguongCao,nguongThap:M.nguongThap,linkHuongDan:"https://mrdt1988.github.io/dashboard-phu-kien/video-pg.html?v=4"};
+            fs.writeFileSync(a.slug+"/cau-hinh.json",JSON.stringify(cfg,null,2));
+            fs.writeFileSync(a.slug+"/tai-khoan.csv","tiktok,nhom\n"+a.kenh.join("\n")+"\n");
+            if(fs.existsSync("index.html")) fs.copyFileSync("index.html",a.slug+"/index.html");
+            list.push(a);
+          }
+          const li=list.map(a=>`<li><a href="${a.slug}/">${a.khuVuc}</a> · #${a.hashtag} · ${a.kenh.length} kênh</li>`).join("");
+          fs.writeFileSync("trang-chu.html",`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kênh TikTok PG · Miền Nam</title><style>body{font:16px/1.6 -apple-system,sans-serif;max-width:640px;margin:40px auto;padding:0 16px}a{color:#fe2c55;font-weight:700}</style></head><body><h1>Kênh TikTok PG · Miền Nam</h1><ul>${li}</ul></body></html>`);
+          '
+      - name: Quet TikTok tung khu vuc
+        run: |
+          for d in $(node -e 'console.log(JSON.parse(require("fs").readFileSync("mien-nam.json","utf8")).khuVuc.map(a=>a.slug).join(" "))'); do
+            echo "=== $d ==="
+            (cd "$d" && node ../scripts/quet-tiktok.mjs) || echo "::warning::$d khong doc duoc kenh nao"
+          done
+      - name: Ghi ket qua vao repo
+        run: |
+          git config user.name "robot-tiktok"
+          git config user.email "robot-tiktok@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && { echo "Khong co gi moi"; exit 0; }
+          git commit -m "robot: cap nhat so TikTok $(date -u +%F)"
+          git pull --rebase origin ${{ github.ref_name }} && git push
