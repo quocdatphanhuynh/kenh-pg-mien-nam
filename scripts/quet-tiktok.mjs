@@ -16,11 +16,26 @@ function boDau(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u0
 const ngayVN = ms => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
 // Giu so lieu toi thieu 400 ngay de tinh tan suat dang theo thang / nam
 const GIU = Math.max(CH.giuSoNgay || 62, 400);
-// Video dung chu de (cong nghe / OPPO): mo ta hoac hashtag co tu khoa duoi day (da bo dau)
-const TU_KHOA = ['oppo', 'reno', 'find x', 'findx', 'find n', 'coloros', 'dien thoai', 'dienthoai', 'smartphone', 'cong nghe', 'congnghe', 'tech', 'camera', 'chup anh', 'chupanh', 'quay video', 'pin ', 'sac nhanh', 'sacnhanh', 'man hinh', 'manhinh', 'cau hinh', 'chip', 'snapdragon', 'dimensity', 'mediatek', '5g', 'android', 'review', 'unbox', 'mo hop', 'mohop', 'tren tay', 'trentay', 'meo dien thoai', 'meodienthoai', 'tinh nang', 'iphone', 'samsung', 'xiaomi', 'vivo', 'realme', 'tai nghe', 'enco', 'dong ho thong minh', 'smartwatch', 'tablet', 'oppo pad', 'tra gop', 'thu cu', 'may moi'];
+// Tieu chi noi dung OPPO (Trainer Leader chot 06/12/2026): video dung chu de khi mo ta / hashtag co
+//  - OPPO hoac ten may OPPO (A3, A5, A6, A18, A58, A79..., Reno14, Reno15, Find X9...), ColorOS, Enco, OPPO Pad
+//  - Noi ban: TGDD, The Gioi Di Dong, Dien May Xanh, FPT Shop, Viettel Store, CellphoneS
+//  - Tu ban hang: gia, khuyen mai, uu dai, qua tang, len doi, mua may, dt/dt
+//  - Hoac co hashtag khu vuc (#OPPOCanTho...) -> xu ly o cho goi ham
+// Video khong co chu (mo ta trong / chi hashtag chung #fyp #xuhuong) -> null: khong tinh vao ty le
+const TU_OPPO = /\boppo|\bcoloros|\benco\b|\breno ?\d{0,2}\b|\bfind ?x ?\d{0,2}\b|\bfind ?n ?\d?\b|\ba ?\d{1,2}[ksx]?( ?pro| ?5g)?\b/;
+const TU_NOI_BAN = /\btgdd\b|the ?gioi ?di ?dong|thegioididong|dien ?may ?xanh|dienmayxanh|\bdmx\b|fpt ?shop|fptshop|viettel ?store|viettelstore|cellphone ?s?\b|cellphones/;
+const TU_BAN_CO_DAU = /(^|[^\p{L}])(giá|khuyến mãi|khuyến mại|ưu đãi|quà tặng|lên đời|mua máy|đt|dt)(?=$|[^\p{L}])/u;
+const TU_BAN_KHONG_DAU = /\bkhuyen ?mai\b|\buu ?dai\b|\bqua ?tang\b|\blen ?doi\b|\bmua ?may\b|#gia\b/;
+const TAG_CHUNG = /#(fyp|foryou|foryoupage|xuhuong|xuhuongtiktok|viral|trend|trending|capcut|tiktok|fypシ\S*)\b/g;
+function dungChuDe(raw) {
+  const goc = String(raw || '').toLowerCase();
+  const kd = ' ' + boDau(goc).replace(/[^a-z0-9#]+/g, ' ') + ' ';
+  if (TU_OPPO.test(kd) || TU_NOI_BAN.test(kd) || TU_BAN_KHONG_DAU.test(kd) || TU_BAN_CO_DAU.test(goc)) return 1;
+  const chu = boDau(goc.replace(TAG_CHUNG, '')).replace(/#\S+/g, ' ').replace(/[^a-z]/g, '');
+  return chu.length < 3 ? null : 0;
+}
 // So nguoi theo doi: doc tu trang ho so cong khai (yt-dlp khong tra so nay)
 async function layFollower(h) { try { const r = await fetch('https://www.tiktok.com/@' + h, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'accept-language': 'vi-VN,vi;q=0.9' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) return null; const t = await r.text(); const m = t.match(/"followerCount":(\d+)/); return m ? +m[1] : null; } catch (e) { return null; } }
-function dungChuDe(raw) { const t = ' ' + boDau(raw).replace(/[^a-z0-9#]+/g, ' ') + ' '; return TU_KHOA.some(k => t.includes(k.includes(' ') ? k : (k.length <= 3 ? ' ' + k + ' ' : k)) || t.includes('#' + k.replace(/ /g, ''))) ? 1 : 0; }
 
 // ---- 1. Danh sach tai khoan: TAI_KHOAN_CSV_URL (Google Sheet xuat ban CSV, de trong GitHub Secret) hoac file tai-khoan.csv ----
 function docCsv(txt) {
@@ -101,7 +116,7 @@ await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
       const raw = [e.title, e.description].filter(Boolean).join(' ');
       const text = boDau(raw).replace(/[^a-z0-9#]/g, '');
       const tag = text.includes(TAG) ? 1 : 0;
-      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: tag, o: tag || dungChuDe(raw), k: +e.save_count || 0, du: Math.round(+e.duration || 0) });
+      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: tag, o: tag ? 1 : dungChuDe(raw), k: +e.save_count || 0, du: Math.round(+e.duration || 0) });
     }
     if (!GIA) await new Promise(z => setTimeout(z, 800));   // gian nhip de TikTok it chan
   }
