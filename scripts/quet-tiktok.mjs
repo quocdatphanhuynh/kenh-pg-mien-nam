@@ -18,6 +18,8 @@ const ngayVN = ms => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
 const GIU = Math.max(CH.giuSoNgay || 62, 400);
 // Video dung chu de (cong nghe / OPPO): mo ta hoac hashtag co tu khoa duoi day (da bo dau)
 const TU_KHOA = ['oppo', 'reno', 'find x', 'findx', 'find n', 'coloros', 'dien thoai', 'dienthoai', 'smartphone', 'cong nghe', 'congnghe', 'tech', 'camera', 'chup anh', 'chupanh', 'quay video', 'pin ', 'sac nhanh', 'sacnhanh', 'man hinh', 'manhinh', 'cau hinh', 'chip', 'snapdragon', 'dimensity', 'mediatek', '5g', 'android', 'review', 'unbox', 'mo hop', 'mohop', 'tren tay', 'trentay', 'meo dien thoai', 'meodienthoai', 'tinh nang', 'iphone', 'samsung', 'xiaomi', 'vivo', 'realme', 'tai nghe', 'enco', 'dong ho thong minh', 'smartwatch', 'tablet', 'oppo pad', 'tra gop', 'thu cu', 'may moi'];
+// So nguoi theo doi: doc tu trang ho so cong khai (yt-dlp khong tra so nay)
+async function layFollower(h) { try { const r = await fetch('https://www.tiktok.com/@' + h, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'accept-language': 'vi-VN,vi;q=0.9' }, signal: AbortSignal.timeout(15000) }); if (!r.ok) return null; const t = await r.text(); const m = t.match(/"followerCount":(\d+)/); return m ? +m[1] : null; } catch (e) { return null; } }
 function dungChuDe(raw) { const t = ' ' + boDau(raw).replace(/[^a-z0-9#]+/g, ' ') + ' '; return TU_KHOA.some(k => t.includes(k.includes(' ') ? k : (k.length <= 3 ? ' ' + k + ' ' : k)) || t.includes('#' + k.replace(/ /g, ''))) ? 1 : 0; }
 
 // ---- 1. Danh sach tai khoan: TAI_KHOAN_CSV_URL (Google Sheet xuat ban CSV, de trong GitHub Secret) hoac file tai-khoan.csv ----
@@ -83,7 +85,7 @@ const hangDoi = tatCa.sort((a, b) => ((tkCu[a] || {}).quet || '') < ((tkCu[b] ||
 console.log('Khu vuc', CH.khuVuc, '| #' + CH.hashtag, '|', tatCa.length, 'tai khoan, luot nay quet', hangDoi.length);
 const video = new Map((CU.video || []).map(v => [v.id, v]));
 const taiKhoan = {};
-tatCa.forEach(h => taiKhoan[h] = { nhom: ds.get(h), quet: (tkCu[h] || {}).quet || '', ok: (tkCu[h] || {}).ok || 0, loi: (tkCu[h] || {}).loi || '', ten: (tkCu[h] || {}).ten || '' });
+tatCa.forEach(h => taiKhoan[h] = { nhom: ds.get(h), quet: (tkCu[h] || {}).quet || '', ok: (tkCu[h] || {}).ok || 0, loi: (tkCu[h] || {}).loi || '', ten: (tkCu[h] || {}).ten || '', fl: (tkCu[h] || {}).fl, fh: (tkCu[h] || {}).fh || {} });
 let ok = 0, i = 0;
 await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
   while (i < hangDoi.length) {
@@ -93,12 +95,13 @@ await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
     if (r.loi) { taiKhoan[h].ok = 0; taiKhoan[h].loi = r.loi; console.log('  loi', h, r.loi); continue; }
     ok++; taiKhoan[h].ok = 1; taiKhoan[h].loi = '';
     const ten = (r.ds.find(e => e.channel || e.creator || e.uploader) || {}); if (ten.channel || ten.creator) taiKhoan[h].ten = String(ten.channel || ten.creator).slice(0, 80);
+    const fl = GIA ? null : await layFollower(h); if (fl != null) { taiKhoan[h].fl = fl; const fh = { ...(taiKhoan[h].fh || {}) }; fh[ngayVN(Date.now())] = fl; taiKhoan[h].fh = Object.fromEntries(Object.entries(fh).sort().slice(-60)); }
     for (const e of r.ds) {
       if (!e.id || !e.timestamp) continue;
       const raw = [e.title, e.description].filter(Boolean).join(' ');
       const text = boDau(raw).replace(/[^a-z0-9#]/g, '');
       const tag = text.includes(TAG) ? 1 : 0;
-      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: tag, o: tag || dungChuDe(raw) });
+      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: tag, o: tag || dungChuDe(raw), k: +e.save_count || 0, du: Math.round(+e.duration || 0) });
     }
     if (!GIA) await new Promise(z => setTimeout(z, 800));   // gian nhip de TikTok it chan
   }
