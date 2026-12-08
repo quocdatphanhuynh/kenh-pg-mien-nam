@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 23 * * *'   # 23:00 UTC = 6h sang gio Viet Nam
   workflow_dispatch:
+    inputs:
+      khu_vuc:
+        description: 'Slug khu vuc can quet (vd binh-phuoc). Bo trong = quet tat ca'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -68,7 +73,9 @@ jobs:
           '
       - name: Quet TikTok tung khu vuc
         run: |
+          CHON="${{ github.event.inputs.khu_vuc }}"
           for d in $(node -e 'console.log(JSON.parse(require("fs").readFileSync("mien-nam.json","utf8")).khuVuc.map(a=>a.slug).join(" "))'); do
+            if [ -n "$CHON" ] && [ "$d" != "$CHON" ]; then continue; fi
             echo "=== $d ==="
             (cd "$d" && node ../scripts/quet-tiktok.mjs) || echo "::warning::$d khong doc duoc kenh nao"
           done
